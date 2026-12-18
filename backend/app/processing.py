@@ -3,6 +3,8 @@ import re
 from typing import Any
 
 import pandas as pd
+from shapely import intersects_xy
+from shapely.geometry.base import BaseGeometry
 
 from .models import QueryFilters
 
@@ -79,7 +81,11 @@ def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return radius * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
 
 
-def process_profiles(profiles: list[dict[str, Any]], filters: QueryFilters) -> tuple[list[dict[str, Any]], int, int]:
+def process_profiles(
+    profiles: list[dict[str, Any]],
+    filters: QueryFilters,
+    spatial_geometry: BaseGeometry | None = None,
+) -> tuple[list[dict[str, Any]], int, int]:
     rows = [row for profile in profiles for row in _profile_rows(profile)]
     if not rows:
         return [], 0, 0
@@ -120,6 +126,14 @@ def process_profiles(profiles: list[dict[str, Any]], filters: QueryFilters) -> t
                 axis=1,
             )
             frame = frame[distances <= region.radius_km]
+
+    if spatial_geometry is not None:
+        inside_area = intersects_xy(
+            spatial_geometry,
+            frame["longitude"].to_numpy(),
+            frame["latitude"].to_numpy(),
+        )
+        frame = frame[inside_area]
 
     if filters.pressure_range:
         if "pres" not in frame:

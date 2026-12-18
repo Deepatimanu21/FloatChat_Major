@@ -1,6 +1,6 @@
 # FloatChat
 
-FloatChat is a first-phase natural-language interface for retrieving real Argo profile observations from the Argovis API. It uses a deliberately conservative parser rather than an LLM: the parser accepts known filters, validates them, and asks for clarification instead of inventing geographic boundaries or interpreting depth as pressure.
+FloatChat is a natural-language interface for retrieving real Argo profile observations from the Argovis API. It uses a deliberately conservative parser rather than an LLM: the parser accepts known filters, validates them, and asks for clarification instead of inventing geographic boundaries or interpreting depth as pressure.
 
 ## What is implemented
 
@@ -10,6 +10,9 @@ FloatChat is a first-phase natural-language interface for retrieving real Argo p
 - Pandas-based profile flattening, missing-value handling, local date/location/float/pressure validation, exact duplicate removal, profile/observation counts, and a visible result cap.
 - Client-side table pagination over the capped result set.
 - Focused parser and processing tests.
+- Persistent SQLite-backed search threads and chat-style query history.
+- Table, profile-chart, and coordinate-map views for the returned observation set.
+- Guided ocean and country selection for date-only searches, using the selected country's mapped Exclusive Economic Zone (EEZ).
 
 ## Argovis API facts and limitations
 
@@ -21,6 +24,7 @@ The implementation was built against the live OpenAPI document at <https://argov
 - The profile schema includes `_id`, `timestamp`, GeoJSON `geolocation`, `data`, `data_info`, and metadata references. Pressure in the live sample is reported in `decibar`.
 - The OpenAPI document declares no required authentication and no pagination or page-size parameter. FloatChat caps the returned observation rows locally (default 500, maximum 5,000) and states that limitation; it does not claim that the upstream request was paginated. A broad Argovis search may still produce a large upstream response.
 - A named ocean/sea is not an Argovis query parameter. FloatChat asks for explicit coordinates instead of applying an undocumented boundary. Point searches require a user-supplied radius.
+- For date-only searches in the chat interface, FloatChat asks the user to select an ocean and enter a country. It uses Marine Regions' Global Oceans and Seas polygons and EEZ/IHO intersection data, intersects them, requests Argovis observations within the resulting bounding box, and filters observations against the exact intersected geometry locally. This uses the EEZ as the definition of a country's waters; countries without mapped EEZ data cannot be searched this way.
 - Argovis exposes a vertical range in pressure/depth as appropriate for the dataset. FloatChat maps explicit pressure ranges to dbar; it does not convert or interpret a depth in metres as dbar.
 - API 404 responses containing an empty JSON array are treated as no matching profiles. Other upstream errors and malformed responses are surfaced to the user.
 
@@ -29,6 +33,7 @@ The implementation was built against the live OpenAPI document at <https://argov
 - Python 3.10+
 - Node.js 20+
 - Network access to `https://argovis-api.colorado.edu`
+- Network access to the Marine Regions WFS boundary service at `https://geo.vliz.be/geoserver/MarineRegions/wfs` for ocean/country selection.
 
 ## Run locally
 
@@ -65,6 +70,11 @@ Open `http://localhost:3000`. To use another backend URL, set `NEXT_PUBLIC_API_B
 - `POST /api/query` with `{"prompt":"..."}`
 - `POST /api/data` with a validated structured `QueryFilters` object
 - `POST /api/export/csv` with `{"records":[...]}`
+- `GET /api/threads`
+- `POST /api/threads` with `{"title":"..."}`
+- `GET /api/threads/{thread_id}`
+- `DELETE /api/threads/{thread_id}`
+- `POST /api/threads/{thread_id}/query` with `{"prompt":"..."}`
 
 ## Tests
 
@@ -75,4 +85,4 @@ python -m pytest
 
 ## Not included in this phase
 
-LLMs, agent workflows, RAG, predictive models, maps/globes, authentication, and true upstream pagination are not implemented. Natural-language understanding is deterministic and intentionally limited to documented filters. The app does not infer unnamed geographic boxes or convert pressure to depth.
+Authentication, multi-user authorization, LLMs, agent workflows, RAG, predictive models, tile-based global maps, and true upstream pagination are not implemented. Thread history is local to the FastAPI instance and stored in SQLite. Natural-language understanding is deterministic and intentionally limited to documented filters. The app does not invent geographic boundaries or convert pressure to depth.
